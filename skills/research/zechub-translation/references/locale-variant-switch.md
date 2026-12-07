@@ -1,0 +1,18 @@
+# Switching a locale variant (e.g. pt-PT -> pt-BR) — lessons
+
+Tools: ~/zechub-id-samples/tools/pt_fix.py (line-by-line revision, markup must stay identical), pt_protect_fix.py (restore protected names), dict_ptbr.py (website dictionary, skips reviewed menu ids).
+
+- Applying a small follow-up after the Codex+Fable rounds (e.g. a native reviewer's gender decision): if you push with only Brog's pre-push check, say so to Gianni and offer the full round.
+- Never tell the revision prompt to keep English table first cells: it reverted ~340 translated cells to English. Rule now: never replace Portuguese with the English source.
+- check-verbatim-columns.mjs DOES require some columns verbatim English (Zecmap fields, Payment_Disclosures methods). Run it before translating table cells; `--fix` restores them. Tell reviewers this up front or they flag it.
+- Line-index based fixers (protect_fix) corrupt pages whose pt line count != en line count (merged/duplicated paragraphs). Check alignment first (wc -l site/X vs translations/pt/site/X); restore misaligned pages from the pass output and fix names by hand.
+- Preserve CRLF: open files with newline=''.
+- Image alt texts and table cells are not covered by the line pass: run a separate batch.
+- Reviewers (Codex) suggest terms that contradict the native reviewer's glossary (nó completo vs nó integral, cadeia vs chain, frases-semente): the glossary wins; list these as 'do not flag' in the brief.
+- Website split-string keys (Pre + <strong> + Post) need word order checked against the component.
+- Commit ALL fixes before launching a review round: a reviewer started mid-fix reviews a moving tree and flags the change you just made.
+- Order of work: glossary/menus import (native reviewer wins over kit rows) -> website dictionary -> 5-page test pass -> full pass -> alignment/protected/CRLF/alt/table-cell sweeps -> full local checks -> Codex+Fable sample review until both MERGE -> 2 PRs (content, website), never merged without Gianni's OK -> page-sample message for the native reviewer (Gianni sends it by DM; do not post it on the PRs). Put open gender/term questions (e.g. a product name's article) in that message rather than deciding them.
+- Codex quota (~110-120 calls/window) runs out on a 230-page pass: log per page, rerun only failed/partial pages after reset.
+- Brog pre-push on zechub-wiki fork branches may say 'too large' because the fork main is stale; verify the PR file list instead.
+- Applying a native reviewer's gender/term decision (e.g. a product name becomes feminine): model pass only on lines that mention the name with an article/contraction (articles, contractions, pronouns, agreeing participles; same Markdown skeleton or reject), then a regex sweep for leftovers the model skipped, especially link-text forms (`do [X]`, `o **X**`, "Livro do X"); keep masculine where the noun is something else (o livro, o repositório). Then add the rule to `style.writing_rules` in the glossary (same PR, no extra version bump), regenerate menu titles (`gen-menu-titles.mjs`, the H1 may contain the name), and fix the website dictionary strings too.
+- When a sibling PR on main touches the same pt pages (link or banner fixes), merge `upstream/main` into the variant branch (merge commits are allowed): keep the branch's pt text and re-apply the sibling's edit to it; for `sync-state.json` take main for every other locale and, for the touched pt entries, keep the branch's `tool` with `src` = current English hash and main's `src_commit`. Confirm `detect-staleness` pt counts equal the other locales'. Read big blobs with `execSync(..., {maxBuffer: 1<<28})` (the manifest exceeds the default). Never `git stash` during a merge: it silently aborts the merge.

@@ -1,0 +1,43 @@
+# ZecHub bounties: evaluating and claiming
+
+bounties.zechub.wiki is a JS app: fetching the page returns nothing. Read a bounty from the API: `curl -s https://zechub.zone/api/bounties/<id>` (the id is the `?bounty=` value). Fields that decide everything: `title`, description/requirements/acceptance criteria, `reward`, `deadline`, `status`, `isApproved`, `isPaid`, `createdBy`, `assignee`.
+
+## Evaluating whether Gianni's prior work fits a bounty
+1. Who owns it: `createdBy == assignee` means a contributor proposed and self-assigned it; it is not open to others unless ZecHub reopens it. `isApproved: false` means no payout is promised yet.
+2. Map every requirement and acceptance criterion to evidence in the merged PRs (`gh pr view <n> --json title,body,files,mergedAt,mergedBy,comments`, `gh pr diff`): covered / partly / not covered. Watch for format demands (pages counted, one source per change, per-page changelog, before/after evidence, PR size limits) and out-of-scope clauses.
+3. Timing: work merged before the bounty existed, and the bounty's own "not already covered" prerequisite.
+4. Existing rewards: maintainers often propose rewards in PR comments ("subject to approval"). Never claim the same work twice; if a reward is already proposed, the move is to chase that payout.
+5. Recommend one of: claim as-is / claim after a listed top-up / different activity. Draft any submission or overlap note for Gianni to approve; never log in, apply or post.
+6. Another contributor's proposed activity stays theirs: when Gianni asks what it could improve, list the ideas (and run cheap read-only checks such as a link check), but do not start the work; the deliverable is a short suggestion comment for the proposer (scope fixes: drop what is already covered, realistic page count, cheaper evidence than re-taken screenshots, translation impact of edits).
+
+Present the result as a requirement table (bounty asks | his work) plus the recommendation and the draft.
+
+## Chasing a proposed reward
+- A maintainer's PR comment "Reward suggestion, subject to approval. A merge is not a payment." with a size band (S/M/L from ZecHub's bounty amounts doc) and a USD→ZEC conversion is only a proposal awaiting their internal approval; it asks for no further edits.
+- Gianni prefers to wait several days before pinging a maintainer about an unpaid reward (they decide in internal meetings). Draft the follow-up, don't send it early; the payment address is already in his PR descriptions, so don't ask for it.
+
+## The bounty platform itself
+- Self-proposal is the normal workflow: a contributor writes a bounty, sets the reward, assigns it to himself and waits for admin approval; most proposals end CANCELLED, and bounties open to anyone are rare (team bounties are the open kind). Measure the board, don't assume: page `https://zechub.zone/api/bounties?limit=50&page=N` until `total`, then count by `status`, `isApproved`, `teamId`, and `createdBy == assignee`.
+- Code: `ZecHub/zec-bounties` (separate `zec-bounties-frontend` Next.js on Vercel + `zec-bounties-backend`), not zechub or zechub-wiki. Clone it to read behaviour before guessing.
+- One role per account (HUNTER / TEAM / ADMIN). A TEAM account is redirected away from the public board (`app/page.tsx` → `/teams`; `/home` and `/explore` are `blockTeam` in `protected-route.tsx`). Workaround: browse logged out (private window) or use a second login for hunting.
+- Only admins can convert TEAM → HUNTER, and that conversion deletes every team the account owns (unless the account is `isRobin`). Never suggest it to an account that owns a team; ask maintainers for read-only board access for teams instead.
+
+## Recovering an accidental submission rejection
+- Inspect current `ZecHub/zec-bounties` source and live bounty before changing anything. In source snapshot `ba48ed16780241e1581ab04b133e32bd148f2e46`, team review buttons render only for `submission.status === "pending"`; rejected submissions have no UI undo.
+- The authenticated `PATCH /api/bounties/submissions/:submissionId/review` accepts `status: "approved"` even after rejection; platform ADMIN or the bounty team's OWNER/ADMIN may use it. This changes the original submission (no replacement bounty needed), sets bounty DONE and its legacy payee field, but does NOT recreate the `BountyAssignee` roster row removed by rejection. Restore the original submitter to the roster before re-approving, then verify both records. Do not merely set bounty DONE, which leaves the submission rejected.
+- If direct `POST /api/bounties/:id/assignees` returns `Assignees must belong to this team or its community`, check the original application instead of altering team membership. An existing accepted applicant can be restored by `PUT /api/bounties/applications/:applicationId` with `{"status":"accepted"}`; this supported route upserts their roster row. Read back the bounty before approving the submission. Re-acceptance may send assignment notifications. Read back the final bounty, original submission and activity to verify DONE + correct roster/payee + approved submission, with payment flags unchanged.
+- A stale managed browser can show logged out even when the user's browser is logged in. After vault list, clicking the existing GitHub OAuth login may silently reuse the copied GitHub session and restore access without credentials. Keep API auth inside page JS; never print tokens.
+- Rejection deletes the submitter's roster row and clears the single assignee field if matching; the bounty itself remains. Loss from the hunter's assigned list is consistent with that, not evidence of deletion.
+- Use `GET /api/teams/:teamId/bounties?limit=50&page=N` to find the exact bounty; verify against total. Submissions and activity require authentication; public bounty data cannot prove the submission id or reviewer identity. If the browser is logged out, do not claim to have checked those records or changed the decision. Draft a short Discord request for an admin if appropriate; never request auth tokens in chat.
+
+## Translation Quality team bounties
+Native-speaker glossary reviews for the hard languages (Gianni proposed 0.025 ZEC per language, sized for the 2-3 h glossary + menus job); kits and process in `glossary-review.md`, including the hidden test rows and AI-baseline scoring used to catch applicants who fill kits with AI. Final per-language texts: `~/Desktop/bounties/bounty-<loc>.txt` (sections TITLE / DESCRIPTION / WHY / WHAT YOU DO / WHO CAN APPLY / HOW TO APPLY / HOW IT WORKS / REWARD). Launching is Gianni's call; once he says go, you post them from his browser session.
+- **New language:** two stages. Stage 1 (glossary + menus, trial rows, second-native check) paid 0.025 ZEC after validation; stage 2 (review of the top 10 Start Here pages after the pipeline run, corrections sent to the steward as a list, never as page PRs) is voluntary, no bounty, eligible for a retroactive grant.
+- Payments: the team wallet is not set up; squirrel (team admin) pays from the platform's payment export. Posting does not need the wallet.
+
+### Posting a team bounty (browser, Gianni's profile)
+1. `browser_exec(local=true)`; Brave must be fully closed (the profile copy needs its lock). Log in via `/login` → "Login with GitHub" (existing GitHub session, no password typed). TEAM accounts land on `/teams`; open the team card → "Open console" (`/teams/<teamId>`; ZecHub Translation Quality = `cmv20s05y0000cvk5yzvhmrb5`) → "New bounty".
+2. Form ids: `title`, `category` (select: "Writing and Research"), `reward` (number), `timeToComplete` (date = DELIVERY deadline, not application close), `description` (textarea). They are React-controlled: set values with the native value setter + `input`/`change` events, then read them back and check the PREVIEW block.
+3. Before submitting the first one, show Gianni the field table and get his OK; then post the rest with identical settings. Deadline must leave room for selection (trial + call) plus the text's "deliver within 10 days"; flag a mismatch between the date and the text instead of picking silently.
+4. Verify via API, not the UI (TEAM accounts can't see the public board): `curl -s 'https://zechub.zone/api/bounties?page=1&limit=20&chain=MAIN'` → the new bounty with `isApproved: true`, `status: TO_DO`, `teamId`. Public page: `https://bounties.zechub.wiki/bounties/<id>` (plural; `/bounty/<id>` redirects). The platform sets `difficulty: EASY` itself.
+5. Rendering: the description is plain text with `white-space: pre-wrap` (line breaks kept, no Markdown, URLs NOT clickable). Keep texts plain, URLs on their own line.
